@@ -1,0 +1,50 @@
+From aad6eed96735701256ef07a6b69fa1a4d43e73a0 Mon Sep 17 00:00:00 2001
+From: Zihao <adherentxu@gmail.com>
+Date: Mon, 19 Oct 2026 22:26:34 +0800
+Subject: [PATCH] player: retain the covering frame on exact A/V seeks
+
+An exact forward seek between video frames discards the preceding frame.
+Initial audio synchronization then clips the audio to the next frame's
+PTS. For low-framerate video this can remove a substantial audio segment.
+
+Retain the already saved preceding frame and start it at the requested
+seek timestamp. Queue the following frame at its original PTS. Limit the
+change to forward A/V seeks, preserving the special backstep and
+last-frame paths.
+
+A generated 0.5 fps H.264/AAC clip seeking from 1.3s to 5.6s produced
+3.6s of PCM before this change and 4.3s afterwards. The audio-only control
+produces 4.3s in both cases. Tested with software decoding and null video
+output on master 6a262d11f63733d37e3ee6d5fafcb1be1ef83952.
+
+Related: https://github.com/mpv-player/mpv/issues/16728
+---
+ player/video.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/player/video.c b/player/video.c
+index 6043022..710701a 100644
+--- a/player/video.c
++++ b/player/video.c
+@@ -527,6 +527,18 @@ static int video_output_image(struct MPContext *mpctx, bool *logical_eof)
+             double endpts = get_play_end_pts(mpctx);
+             if (endpts != MP_NOPTS_VALUE)
+                 endpts *= mpctx->play_dir;
++            // Keep the frame covering an exact A/V seek. Starting at the next
++            // frame would make initial audio sync discard the intervening audio.
++            if (hrseek && mpctx->play_dir > 0 && mpctx->ao_chain &&
++                !mpctx->hrseek_backstep && !mpctx->hrseek_lastframe &&
++                mpctx->saved_frame && mpctx->saved_frame->pts < hrseek_pts &&
++                img->pts > hrseek_pts + tolerance && mpctx->max_frames != 0 &&
++                (endpts == MP_NOPTS_VALUE || hrseek_pts < endpts))
++            {
++                mpctx->saved_frame->pts = hrseek_pts;
++                add_new_frame(mpctx, mpctx->saved_frame);
++                mpctx->saved_frame = NULL;
++            }
+             if ((endpts != MP_NOPTS_VALUE && img->pts >= endpts) ||
+                 mpctx->max_frames == 0)
+             {
+-- 
+2.54.0 (Apple Git-157)
+
