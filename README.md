@@ -1,7 +1,7 @@
 # libmpv build
 
 Provides builds of [libmpv](https://github.com/mpv-player/mpv) for macOS & iOS,
-used by [media_kit](https://github.com/alexmercerind/media_kit), compatible
+used by [media_kit](https://github.com/media-kit/media-kit), compatible
 with commercial use for playback, and GPL use for encoding.
 
 Heavily inspired by [Homebrew](https://github.com/Homebrew/brew) and
